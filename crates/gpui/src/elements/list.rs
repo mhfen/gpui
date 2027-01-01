@@ -1299,6 +1299,12 @@ impl StateInner {
             {
                 scroll_top.offset_in_item -= first.size.height;
                 scroll_top.item_ix += 1;
+                let (_, _, item) =
+                    self.items
+                        .find::<Count, _>((), &Count(first.index), Bias::Right);
+                if item.is_some_and(|item| item.contains_focused(window, cx)) {
+                    rendered_focused_item = false;
+                }
                 item_layouts.pop_front();
             }
             if let Some(anchor) = scroll_anchor.as_mut() {
@@ -1862,6 +1868,46 @@ mod test {
             );
             assert_eq!(draw(cx), resumed);
         }
+    }
+
+    #[gpui::test]
+    fn test_follow_tail_resume_keeps_dropped_focused_row_rendered(cx: &mut TestAppContext) {
+        let cx = &mut cx.add_empty_window();
+        let state = ListState::new(10, crate::ListAlignment::Top, px(500.));
+        state.set_follow_mode(FollowMode::Tail);
+        let focus_handle = cx.update(|window, cx| {
+            let handle = cx.focus_handle();
+            window.focus(&handle, cx);
+            handle
+        });
+        state.splice_focusable(
+            0..10,
+            (0..10).map(|ix| (ix == 5).then(|| focus_handle.clone())),
+        );
+        let draw = |cx: &mut VisualTestContext| {
+            let focus_handle = focus_handle.clone();
+            draw_list(
+                &state,
+                200.,
+                move |index| {
+                    let row = div().h(px(50.)).w_full();
+                    if index == 5 {
+                        row.track_focus(&focus_handle).into_any()
+                    } else {
+                        row.into_any()
+                    }
+                },
+                cx,
+            );
+        };
+
+        draw(cx);
+        state.scroll_by(px(-0.5));
+        draw(cx);
+
+        assert!(state.is_following_tail());
+        assert_eq!(state.logical_scroll_top(), list_offset(6, 0.));
+        cx.update(|window, _| assert!(focus_handle.is_rendered(window)));
     }
 
     #[gpui::test]
