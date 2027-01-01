@@ -558,6 +558,9 @@ impl ListState {
         let state = &mut *self.0.borrow_mut();
         let mut current_offset = state.logical_scroll_top();
         if current_offset.item_ix >= state.items.summary().count {
+            if distance > px(0.) {
+                return;
+            }
             // Anchored to the end, the viewport top is a viewport above the end.
             let padding = state.last_padding.unwrap_or_default();
             let viewport_height = state.last_layout_bounds.unwrap_or_default().size.height;
@@ -1835,6 +1838,25 @@ mod test {
             );
             assert_eq!(painted.borrow()[0], (5, px(row_top), px(row_top + 50.)));
         }
+    }
+
+    #[gpui::test]
+    fn test_scroll_by_down_from_the_end_stays_at_the_end(cx: &mut TestAppContext) {
+        let cx = &mut cx.add_empty_window();
+        let state = ListState::new(10, crate::ListAlignment::Bottom, px(500.));
+        let painted = Rc::new(RefCell::new(Vec::new()));
+        let draw = |cx: &mut VisualTestContext| {
+            let painted = painted.clone();
+            painted.borrow_mut().clear();
+            draw_list(&state, 200., move |ix| painted_item(ix, 50., &painted), cx);
+        };
+
+        draw(cx);
+        state.scroll_by(px(40.));
+        draw(cx);
+
+        assert_eq!(state.logical_scroll_top(), list_offset(10, 0.));
+        assert_eq!(painted.borrow().last(), Some(&(9, px(150.), px(200.))));
     }
 
     #[gpui::test]
